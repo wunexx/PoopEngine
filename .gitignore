@@ -72,5 +72,14 @@ ipch/
 *.pidb
 *.svclog
 *.scc
+.vscode
 
 build/
+
+# macOS
+.DS_Store
+
+# CMake / vcpkg
+vcpkg_installed/
+compile_commands.json
+*.dSYM/

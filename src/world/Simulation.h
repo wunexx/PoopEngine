@@ -3,6 +3,7 @@
 #include <vector>
 #include <cstdint>
 
+#include "Cell.h"
 #include "Material.h"
 
 class Simulation {
@@ -12,24 +13,43 @@ public:
 
 	const std::vector<uint32_t>& GetColorGrid() const { return m_colorGrid; };
 
+	int GetWidth() const { return m_width; }
+	int GetHeight() const { return m_height; }
+
+	size_t GetIndex(int x, int y) const;
+	bool InBounds(int x, int y) const;
+
+	Cell& CellAt(size_t index) { return m_cells[index]; }
+	uint32_t& ColorAt(size_t index) { return m_colorGrid[index]; }
+
+	bool IsTerrainDirty() const { return m_terrainDirty; }
+	void ClearTerrainDirty() { m_terrainDirty = false; }
+
 private:
 	int m_width = 0;
 	int m_height = 0;
 
-	std::vector<int> m_materialGrid;
+	std::vector<Cell> m_cells;
 	std::vector<uint32_t> m_colorGrid;
+	std::vector<uint32_t> m_updatedGrid;
+
+	uint32_t m_frame = 0;
+	bool m_sweepRightToLeft = false;
+	bool m_terrainDirty = true;
+	uint32_t m_rngState = 0x9E3779B9u;
+
+	uint32_t NextRandom();
+	bool RandomBool() { return (NextRandom() & 1u) != 0; }
 
 	void UpdateCell(int x, int y);
-	void RebuildColorGrid();
 
-	size_t GetIndex(int x, int y) const;
-	bool InBounds(int x, int y) const;
 	int GetMaterial(int x, int y) const;
 
 	void SetMaterial(int x, int y, int materialId);
-	void SwapMaterial(int x1, int y1, int x2, int y2);
+	void SwapCells(int x1, int y1, int x2, int y2);
 
-	bool CanDisplace(int fromId, int toId) const;
+	bool CanDisplace(int fromX, int fromY, int toX, int toY) const;
+	bool IsBodyCell(int x, int y) const;
 
 	bool TryMoveVertical(int x, int y, int dir);
 	bool TryMoveDiagonal(int x, int y, int dir);

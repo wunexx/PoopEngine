@@ -1,18 +1,22 @@
 #pragma once
 
+#include "DebugLine.h"
 #include "RendererConfig.h"
 
 #include <SDL3/SDL.h>
 #include <iostream>
+#include <cstdint>
 #include <vector>
 
 class Renderer {
 public:
-	bool Init(RendererConfig& windowConfig);
+	bool Init(const RendererConfig& config);
 	~Renderer();
 
-	void UpdateRendererGrid(const std::vector<uint32_t>& rendererGrid);
-	void Render();
+	void UploadPixels(const std::vector<uint32_t>& pixels);
+	void BeginFrame();
+	void DrawLines(const std::vector<DebugLine>& lines);
+	void EndFrame();
 
 	int GetGridWidth() const { return m_gridWidth; }
 	int GetGridHeight() const { return m_gridHeight; }
@@ -24,8 +28,6 @@ private:
 
 	int m_gridWidth = 0;
 	int m_gridHeight = 0;
-
-	std::vector<uint32_t> m_rendererGrid;
 
 	bool CreateTexture();
 };

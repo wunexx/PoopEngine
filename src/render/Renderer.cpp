@@ -1,6 +1,6 @@
 #include "Renderer.h"
 
-bool Renderer::Init(RendererConfig& rendererConfig) {
+bool Renderer::Init(const RendererConfig& rendererConfig) {
 
 	m_gridWidth = rendererConfig.width / rendererConfig.cellSize;
 	m_gridHeight = rendererConfig.height / rendererConfig.cellSize;
@@ -24,6 +24,10 @@ bool Renderer::Init(RendererConfig& rendererConfig) {
 		return false;
 	}
 
+	if (!SDL_SetRenderVSync(m_renderer, 1)) {
+		std::cout << "VSync unavailable: " << SDL_GetError() << std::endl;
+	}
+
 	if (!CreateTexture()) {
 		std::cout << "CreateTexture failed!" << std::endl;
 		return false;
@@ -45,15 +49,31 @@ bool Renderer::CreateTexture() {
 	return true;
 }
 
-void Renderer::UpdateRendererGrid(const std::vector<uint32_t>& rendererGrid) {
-	m_rendererGrid = rendererGrid;
+void Renderer::UploadPixels(const std::vector<uint32_t>& pixels) {
+	if (pixels.size() != (size_t)m_gridWidth * m_gridHeight) return;
+	SDL_UpdateTexture(m_texture, nullptr, pixels.data(), m_gridWidth * (int)sizeof(uint32_t));
 }
 
-void Renderer::Render() {
-	SDL_UpdateTexture(m_texture, nullptr, m_rendererGrid.data(), m_gridWidth * (int)sizeof(uint32_t));
-
+void Renderer::BeginFrame() {
+	SDL_SetRenderDrawColor(m_renderer, 0, 0, 0, 255);
 	SDL_RenderClear(m_renderer);
 	SDL_RenderTexture(m_renderer, m_texture, nullptr, nullptr);
+}
+
+void Renderer::DrawLines(const std::vector<DebugLine>& lines) {
+	int outW = 0;
+	int outH = 0;
+	SDL_GetCurrentRenderOutputSize(m_renderer, &outW, &outH);
+	float scaleX = (float)outW / (float)m_gridWidth;
+	float scaleY = (float)outH / (float)m_gridHeight;
+
+	for (const DebugLine& line : lines) {
+		SDL_SetRenderDrawColor(m_renderer, (line.rgb >> 16) & 0xFF, (line.rgb >> 8) & 0xFF, line.rgb & 0xFF, 255);
+		SDL_RenderLine(m_renderer, line.x1 * scaleX, line.y1 * scaleY, line.x2 * scaleX, line.y2 * scaleY);
+	}
+}
+
+void Renderer::EndFrame() {
 	SDL_RenderPresent(m_renderer);
 }
 

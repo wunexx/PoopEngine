@@ -1,67 +1,76 @@
 #include "Simulation.h"
 
+#include <utility>
+
 void Simulation::Init(int width, int height) {
 	m_width = width;
 	m_height = height;
 
-	m_materialGrid.assign((size_t)width * height, 0);
+	m_cells.assign((size_t)width * height, Cell{});
 	m_colorGrid.assign((size_t)width * height, g_materials[0].color);
+	m_updatedGrid.assign((size_t)width * height, 0);
+	m_frame = 0;
+	m_terrainDirty = true;
 
-	const int AIR = 0, SAND = 1, WATER = 2, STONE = 3, SMOKE = 4;
+	const int SAND = 1, WATER = 2, STONE = 3, SMOKE = 4, OIL = 7;
 
-	int centerX = m_width / 2;
-	int centerY = m_height / 2;
-	int blobRadius = m_width / 10;
-
-	for (int y = -blobRadius; y <= blobRadius; y++) {
-		for (int x = -blobRadius; x <= blobRadius; x++) {
-			if (x * x + y * y > blobRadius * blobRadius) continue;
-			int gx = centerX + x, gy = centerY + y;
-			if (!InBounds(gx, gy)) continue;
-			SetMaterial(gx, gy, STONE);
+	auto fillRect = [&](int x0, int y0, int x1, int y1, int material) {
+		for (int y = y0; y < y1; y++) {
+			for (int x = x0; x < x1; x++) {
+				if (InBounds(x, y)) SetMaterial(x, y, material);
+			}
 		}
+	};
+
+	auto fillCircle = [&](int cx, int cy, int r, int material) {
+		for (int y = -r; y <= r; y++) {
+			for (int x = -r; x <= r; x++) {
+				if (x * x + y * y <= r * r && InBounds(cx + x, cy + y)) SetMaterial(cx + x, cy + y, material);
+			}
+		}
+	};
+
+	int w = m_width;
+	int h = m_height;
+
+	fillRect(0, h - 8, w, h, STONE);
+
+	fillRect(0, h * 3 / 4, w * 3 / 8, h - 8, SAND);
+
+	int shelfY = h / 3;
+	int shelfLeft = w / 16;
+	int shelfRight = w / 4;
+	int gap = (shelfLeft + shelfRight) / 2;
+	fillRect(shelfLeft, shelfY, gap - 3, shelfY + 3, STONE);
+	fillRect(gap + 3, shelfY, shelfRight, shelfY + 3, STONE);
+	fillRect(shelfLeft, shelfY - 24, shelfLeft + 3, shelfY, STONE);
+	fillRect(shelfRight - 3, shelfY - 24, shelfRight, shelfY, STONE);
+	fillRect(shelfLeft + 3, shelfY - 20, shelfRight - 3, shelfY, SAND);
+
+	int rampLeft = w * 3 / 8;
+	int rampRight = w * 5 / 8;
+	int rampTop = h * 3 / 10;
+	int rampBottom = h * 3 / 4;
+	for (int x = rampLeft; x < rampRight; x++) {
+		int y = rampTop + (rampBottom - rampTop) * (x - rampLeft) / (rampRight - rampLeft);
+		fillRect(x, y, x + 1, h - 8, STONE);
 	}
 
-	int waterW = m_width / 6;
-	int waterH = m_height / 8;
-	int waterStartX = centerX - waterW / 2;
-	int waterStartY = centerY - blobRadius - waterH - 10;
+	fillRect(rampRight, h * 4 / 5, w, h - 8, WATER);
 
-	for (int y = 0; y < waterH; y++) {
-		for (int x = 0; x < waterW; x++) {
-			int gx = waterStartX + x, gy = waterStartY + y;
-			if (!InBounds(gx, gy)) continue;
-			SetMaterial(gx, gy, WATER);
-		}
-	}
+	int tankLeft = w * 3 / 4;
+	int tankRight = w - 4;
+	int tankFloor = h / 4;
+	fillRect(tankLeft, tankFloor, tankRight - 12, tankFloor + 3, STONE);
+	fillRect(tankRight - 6, tankFloor, tankRight, tankFloor + 3, STONE);
+	fillRect(tankLeft, tankFloor - 20, tankLeft + 3, tankFloor, STONE);
+	fillRect(tankRight, tankFloor - 20, tankRight + 3, tankFloor + 3, STONE);
+	fillRect(tankLeft + 3, tankFloor - 16, tankRight, tankFloor - 8, WATER);
+	fillRect(tankLeft + 3, tankFloor - 8, tankRight, tankFloor, OIL);
 
-	int sandW = m_width / 10;
-	int sandH = m_height / 10;
-	int sandStartX = centerX - sandW / 2;
-	int sandStartY = waterStartY - sandH - 20;
+	fillCircle(w / 2, h / 4, h / 12, STONE);
 
-	for (int y = 0; y < sandH; y++) {
-		for (int x = 0; x < sandW; x++) {
-			int gx = sandStartX + x, gy = sandStartY + y;
-			if (!InBounds(gx, gy)) continue;
-			SetMaterial(gx, gy, SAND);
-		}
-	}
-
-	int smokeW = m_width / 8;
-	int smokeH = m_height / 10;
-	int smokeStartX = centerX - smokeW / 2;
-	int smokeStartY = centerY + blobRadius + 10;
-
-	for (int y = 0; y < smokeH; y++) {
-		for (int x = 0; x < smokeW; x++) {
-			int gx = smokeStartX + x, gy = smokeStartY + y;
-			if (!InBounds(gx, gy)) continue;
-			SetMaterial(gx, gy, SMOKE);
-		}
-	}
-
-	RebuildColorGrid();
+	fillCircle(w * 3 / 8, h / 8, 8, SMOKE);
 }
 
 size_t Simulation::GetIndex(int x, int y) const {
@@ -74,38 +83,64 @@ bool Simulation::InBounds(int x, int y) const {
 
 int Simulation::GetMaterial(int x, int y) const {
 	if (!InBounds(x, y)) return -1;
-	return m_materialGrid[GetIndex(x, y)];
+	return m_cells[GetIndex(x, y)].material;
 }
 
 void Simulation::SetMaterial(int x, int y, int materialId) {
 	if (!InBounds(x, y)) return;
-	m_materialGrid[GetIndex(x, y)] = materialId;
+	size_t idx = GetIndex(x, y);
+	
+	bool wasSolid = g_materials[m_cells[idx].material].state == MaterialState::Solid;
+	bool isSolid = g_materials[materialId].state == MaterialState::Solid;
+
+	if (wasSolid || isSolid) m_terrainDirty = true;
+	m_cells[idx] = Cell{ (uint16_t)materialId };
+	m_colorGrid[idx] = g_materials[materialId].color;
 }
 
-void Simulation::SwapMaterial(int x1, int y1, int x2, int y2) {
-	int a = GetMaterial(x1, y1);
-	int b = GetMaterial(x2, y2);
-	SetMaterial(x1, y1, b);
-	SetMaterial(x2, y2, a);
+void Simulation::SwapCells(int x1, int y1, int x2, int y2) {
+	size_t i1 = GetIndex(x1, y1);
+	size_t i2 = GetIndex(x2, y2);
+	std::swap(m_cells[i1], m_cells[i2]);
+	std::swap(m_colorGrid[i1], m_colorGrid[i2]);
+	m_updatedGrid[i1] = m_frame;
+	m_updatedGrid[i2] = m_frame;
 }
 
-bool Simulation::CanDisplace(int fromId, int toId) const {
-	if (toId == -1) return false;
+uint32_t Simulation::NextRandom() {
+	uint32_t x = m_rngState;
+	x ^= x << 13;
+	x ^= x >> 17;
+	x ^= x << 5;
+	m_rngState = x;
+	return x;
+}
 
-	MaterialState toState = g_materials[toId].state;
+bool Simulation::CanDisplace(int fromX, int fromY, int toX, int toY) const {
+	if (!InBounds(toX, toY)) return false;
+
+	const Cell& from = m_cells[GetIndex(fromX, fromY)];
+	const Cell& to = m_cells[GetIndex(toX, toY)];
+
+	if (to.body != 0) return false;
+
+	MaterialState toState = g_materials[to.material].state;
 
 	if (toState == MaterialState::Air) return true;
 	if (toState == MaterialState::Solid) return false;
 
-	return g_materials[fromId].density > g_materials[toId].density;
+	float fromDensity = g_materials[from.material].density;
+	float toDensity = g_materials[to.material].density;
+	return toY < fromY ? fromDensity < toDensity : fromDensity > toDensity;
+}
+
+bool Simulation::IsBodyCell(int x, int y) const {
+	return InBounds(x, y) && m_cells[GetIndex(x, y)].body != 0;
 }
 
 bool Simulation::TryMoveVertical(int x, int y, int dir) {
-	int self = GetMaterial(x, y);
-	int below = GetMaterial(x, y + dir);
-
-	if (CanDisplace(self, below)) {
-		SwapMaterial(x, y, x, y + dir);
+	if (CanDisplace(x, y, x, y + dir)) {
+		SwapCells(x, y, x, y + dir);
 		return true;
 	}
 
@@ -113,16 +148,13 @@ bool Simulation::TryMoveVertical(int x, int y, int dir) {
 }
 
 bool Simulation::TryMoveDiagonal(int x, int y, int dir) {
-	int self = GetMaterial(x, y);
-
-	bool leftFirst = (rand() % 2) == 0;
+	bool leftFirst = RandomBool();
 	int dxs[2] = { leftFirst ? -1 : 1, leftFirst ? 1 : -1 };
 
 	for (int dx : dxs) {
-		int diag = GetMaterial(x + dx, y + dir);
-
-		if (CanDisplace(self, diag)) {
-			SwapMaterial(x, y, x + dx, y + dir);
+		if (IsBodyCell(x + dx, y) && IsBodyCell(x, y + dir)) continue;
+		if (CanDisplace(x, y, x + dx, y + dir)) {
+			SwapCells(x, y, x + dx, y + dir);
 			return true;
 		}
 	}
@@ -131,16 +163,12 @@ bool Simulation::TryMoveDiagonal(int x, int y, int dir) {
 }
 
 bool Simulation::TryMoveSideways(int x, int y) {
-	int self = GetMaterial(x, y);
-
-	bool leftFirst = (rand() % 2) == 0;
+	bool leftFirst = RandomBool();
 	int dxs[2] = { leftFirst ? -1 : 1, leftFirst ? 1 : -1 };
 
 	for (int dx : dxs) {
-		int side = GetMaterial(x + dx, y);
-
-		if (CanDisplace(self, side)) {
-			SwapMaterial(x, y, x + dx, y);
+		if (CanDisplace(x, y, x + dx, y)) {
+			SwapCells(x, y, x + dx, y);
 			return true;
 		}
 	}
@@ -149,7 +177,7 @@ bool Simulation::TryMoveSideways(int x, int y) {
 }
 
 void Simulation::UpdateCell(int x, int y) {
-	Material mat = g_materials[(size_t)GetMaterial(x, y)];
+	const Material& mat = g_materials[(size_t)GetMaterial(x, y)];
 
 	switch (mat.state) {
 		case MaterialState::Powder:
@@ -168,20 +196,26 @@ void Simulation::UpdateCell(int x, int y) {
 			if (TryMoveDiagonal(x, y, -1)) return;
 			TryMoveSideways(x, y);
 			break;
+
+		default:
+			break;
 	}
 }
 
 void Simulation::Update(float dt) {
-	static bool sweepRightToLeft = false;
+	(void)dt;
+	m_frame++;
 
-	int xStart = sweepRightToLeft ? m_width - 1 : 0;
-	int xEnd = sweepRightToLeft ? -1 : m_width;
-	int xStep = sweepRightToLeft ? -1 : 1;
+	int xStart = m_sweepRightToLeft ? m_width - 1 : 0;
+	int xEnd = m_sweepRightToLeft ? -1 : m_width;
+	int xStep = m_sweepRightToLeft ? -1 : 1;
 
 	for (int y = m_height - 1; y >= 0; y--) {
 		for (int x = xStart; x != xEnd; x += xStep) {
-			int id = GetMaterial(x, y);
-			if (id <= 0) continue;
+			size_t idx = GetIndex(x, y);
+			const Cell& cell = m_cells[idx];
+			if (cell.material == 0 || cell.body != 0 || m_updatedGrid[idx] == m_frame) continue;
+			int id = cell.material;
 			MaterialState state = g_materials[id].state;
 			if (state == MaterialState::Powder || state == MaterialState::Liquid) {
 				UpdateCell(x, y);
@@ -191,19 +225,14 @@ void Simulation::Update(float dt) {
 
 	for (int y = 0; y < m_height; y++) {
 		for (int x = xStart; x != xEnd; x += xStep) {
-			int id = GetMaterial(x, y);
-			if (id <= 0) continue;
+			size_t idx = GetIndex(x, y);
+			const Cell& cell = m_cells[idx];
+			if (cell.material == 0 || cell.body != 0 || m_updatedGrid[idx] == m_frame) continue;
+			int id = cell.material;
 			if (g_materials[id].state == MaterialState::Gas) UpdateCell(x, y);
 		}
 	}
 
-	sweepRightToLeft = !sweepRightToLeft;
-	RebuildColorGrid();
+	m_sweepRightToLeft = !m_sweepRightToLeft;
 }
 
-void Simulation::RebuildColorGrid() {
-	for (size_t i = 0; i < m_materialGrid.size(); i++) {
-		int id = m_materialGrid[i];
-		m_colorGrid[i] = g_materials[id].color;
-	}
-}
