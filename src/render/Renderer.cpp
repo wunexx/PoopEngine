@@ -83,3 +83,10 @@ Renderer::~Renderer() {
 	SDL_DestroyWindow(m_window);
 	SDL_Quit();
 }
+
+SDL_FPoint Renderer::WindowToGrid(float x, float y) const {
+	int windowWidth = 0;
+	int windowHeight = 0;
+	if (!SDL_GetWindowSize(m_window, &windowWidth, &windowHeight) || windowWidth <= 0 || windowHeight <= 0) return { x, y };
+	return { x * m_gridWidth / windowWidth, y * m_gridHeight / windowHeight };
+}

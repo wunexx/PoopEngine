@@ -19,6 +19,11 @@ public:
 	size_t GetIndex(int x, int y) const;
 	bool InBounds(int x, int y) const;
 
+	int GetMaterial(int x, int y) const;
+	bool SetMaterial(int x, int y, int materialId);
+	void FillRect(int x0, int y0, int x1, int y1, int materialId);
+	void FillCircle(int cx, int cy, int radius, int materialId);
+
 	Cell& CellAt(size_t index) { return m_cells[index]; }
 	uint32_t& ColorAt(size_t index) { return m_colorGrid[index]; }
 
@@ -43,9 +48,6 @@ private:
 
 	void UpdateCell(int x, int y);
 
-	int GetMaterial(int x, int y) const;
-
-	void SetMaterial(int x, int y, int materialId);
 	void SwapCells(int x1, int y1, int x2, int y2);
 
 	bool CanDisplace(int fromX, int fromY, int toX, int toY) const;

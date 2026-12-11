@@ -11,9 +11,45 @@ set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
 find_package(SDL3 CONFIG REQUIRED)
 find_package(box2d CONFIG REQUIRED)
+find_package(Lua REQUIRED)
+find_package(sol2 CONFIG REQUIRED)
 
-file(GLOB_RECURSE SOURCES CONFIGURE_DEPENDS src/*.cpp src/*.h)
+file(GLOB_RECURSE CORE_SOURCES CONFIGURE_DEPENDS src/*.cpp src/*.h)
+list(REMOVE_ITEM CORE_SOURCES ${CMAKE_CURRENT_SOURCE_DIR}/src/main.cpp)
 
-add_executable(PoopEngine ${SOURCES})
-target_include_directories(PoopEngine PRIVATE src)
-target_link_libraries(PoopEngine PRIVATE SDL3::SDL3 box2d::box2d)
+add_library(PoopEngineCore STATIC ${CORE_SOURCES})
+target_include_directories(PoopEngineCore PUBLIC src ${LUA_INCLUDE_DIR})
+target_link_libraries(PoopEngineCore PUBLIC SDL3::SDL3 box2d::box2d sol2::sol2 ${LUA_LIBRARIES})
+target_compile_definitions(PoopEngineCore PUBLIC SOL_ALL_SAFETIES_ON=1 SOL_PRINT_ERRORS=0)
+
+add_executable(PoopEngine src/main.cpp)
+target_link_libraries(PoopEngine PRIVATE PoopEngineCore)
+
+set(POOP_GAME "" CACHE STRING "Game folder in games/ to build")
+
+if(NOT POOP_GAME)
+    message(FATAL_ERROR "POOP_GAME is not set, pick a game with -DPOOP_GAME=<folder in games/>")
+endif()
+if(NOT IS_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/games/${POOP_GAME})
+    message(FATAL_ERROR "POOP_GAME: games/${POOP_GAME} does not exist")
+endif()
+
+set(POOP_DIST_DIR ${CMAKE_BINARY_DIR}/dist)
+if(DEFINED POOP_DIST_GAME AND NOT POOP_DIST_GAME STREQUAL POOP_GAME)
+    file(REMOVE_RECURSE ${POOP_DIST_DIR})
+endif()
+set(POOP_DIST_GAME ${POOP_GAME} CACHE INTERNAL "Game currently in the dist folder")
+
+target_compile_definitions(PoopEngine PRIVATE POOP_GAME="${POOP_GAME}")
+set_target_properties(PoopEngine PROPERTIES
+    OUTPUT_NAME ${POOP_GAME}
+    RUNTIME_OUTPUT_DIRECTORY ${POOP_DIST_DIR}
+    PDB_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/symbols)
+
+set(SCRIPTS_OUTPUT_DIR $<TARGET_FILE_DIR:PoopEngine>/scripts)
+
+add_custom_target(PoopEngineScripts ALL
+    COMMAND ${CMAKE_COMMAND} -E rm -rf ${SCRIPTS_OUTPUT_DIR}
+    COMMAND ${CMAKE_COMMAND} -E copy_directory
+        ${CMAKE_CURRENT_SOURCE_DIR}/games/${POOP_GAME} ${SCRIPTS_OUTPUT_DIR})
+add_dependencies(PoopEngine PoopEngineScripts)

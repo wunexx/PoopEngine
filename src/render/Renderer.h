@@ -20,6 +20,8 @@ public:
 
 	int GetGridWidth() const { return m_gridWidth; }
 	int GetGridHeight() const { return m_gridHeight; }
+	SDL_FPoint WindowToGrid(float x, float y) const;
+	SDL_Window* GetWindow() const { return m_window; }
 
 private:
 	SDL_Window* m_window = nullptr;

@@ -1,5 +1,7 @@
 #include "Simulation.h"
 
+#include <algorithm>
+#include <cstdint>
 #include <utility>
 
 void Simulation::Init(int width, int height) {
@@ -11,66 +13,6 @@ void Simulation::Init(int width, int height) {
 	m_updatedGrid.assign((size_t)width * height, 0);
 	m_frame = 0;
 	m_terrainDirty = true;
-
-	const int SAND = 1, WATER = 2, STONE = 3, SMOKE = 4, OIL = 7;
-
-	auto fillRect = [&](int x0, int y0, int x1, int y1, int material) {
-		for (int y = y0; y < y1; y++) {
-			for (int x = x0; x < x1; x++) {
-				if (InBounds(x, y)) SetMaterial(x, y, material);
-			}
-		}
-	};
-
-	auto fillCircle = [&](int cx, int cy, int r, int material) {
-		for (int y = -r; y <= r; y++) {
-			for (int x = -r; x <= r; x++) {
-				if (x * x + y * y <= r * r && InBounds(cx + x, cy + y)) SetMaterial(cx + x, cy + y, material);
-			}
-		}
-	};
-
-	int w = m_width;
-	int h = m_height;
-
-	fillRect(0, h - 8, w, h, STONE);
-
-	fillRect(0, h * 3 / 4, w * 3 / 8, h - 8, SAND);
-
-	int shelfY = h / 3;
-	int shelfLeft = w / 16;
-	int shelfRight = w / 4;
-	int gap = (shelfLeft + shelfRight) / 2;
-	fillRect(shelfLeft, shelfY, gap - 3, shelfY + 3, STONE);
-	fillRect(gap + 3, shelfY, shelfRight, shelfY + 3, STONE);
-	fillRect(shelfLeft, shelfY - 24, shelfLeft + 3, shelfY, STONE);
-	fillRect(shelfRight - 3, shelfY - 24, shelfRight, shelfY, STONE);
-	fillRect(shelfLeft + 3, shelfY - 20, shelfRight - 3, shelfY, SAND);
-
-	int rampLeft = w * 3 / 8;
-	int rampRight = w * 5 / 8;
-	int rampTop = h * 3 / 10;
-	int rampBottom = h * 3 / 4;
-	for (int x = rampLeft; x < rampRight; x++) {
-		int y = rampTop + (rampBottom - rampTop) * (x - rampLeft) / (rampRight - rampLeft);
-		fillRect(x, y, x + 1, h - 8, STONE);
-	}
-
-	fillRect(rampRight, h * 4 / 5, w, h - 8, WATER);
-
-	int tankLeft = w * 3 / 4;
-	int tankRight = w - 4;
-	int tankFloor = h / 4;
-	fillRect(tankLeft, tankFloor, tankRight - 12, tankFloor + 3, STONE);
-	fillRect(tankRight - 6, tankFloor, tankRight, tankFloor + 3, STONE);
-	fillRect(tankLeft, tankFloor - 20, tankLeft + 3, tankFloor, STONE);
-	fillRect(tankRight, tankFloor - 20, tankRight + 3, tankFloor + 3, STONE);
-	fillRect(tankLeft + 3, tankFloor - 16, tankRight, tankFloor - 8, WATER);
-	fillRect(tankLeft + 3, tankFloor - 8, tankRight, tankFloor, OIL);
-
-	fillCircle(w / 2, h / 4, h / 12, STONE);
-
-	fillCircle(w * 3 / 8, h / 8, 8, SMOKE);
 }
 
 size_t Simulation::GetIndex(int x, int y) const {
@@ -86,16 +28,49 @@ int Simulation::GetMaterial(int x, int y) const {
 	return m_cells[GetIndex(x, y)].material;
 }
 
-void Simulation::SetMaterial(int x, int y, int materialId) {
-	if (!InBounds(x, y)) return;
+bool Simulation::SetMaterial(int x, int y, int materialId) {
+	if (!InBounds(x, y) || materialId < 0 || (size_t)materialId >= g_materials.Size()) return false;
 	size_t idx = GetIndex(x, y);
-	
+	if (m_cells[idx].body != 0) return false;
+
 	bool wasSolid = g_materials[m_cells[idx].material].state == MaterialState::Solid;
 	bool isSolid = g_materials[materialId].state == MaterialState::Solid;
 
 	if (wasSolid || isSolid) m_terrainDirty = true;
 	m_cells[idx] = Cell{ (uint16_t)materialId };
 	m_colorGrid[idx] = g_materials[materialId].color;
+	return true;
+}
+
+void Simulation::FillRect(int x0, int y0, int x1, int y1, int materialId) {
+	int left = std::max(x0, 0);
+	int top = std::max(y0, 0);
+	int right = std::min(x1, m_width);
+	int bottom = std::min(y1, m_height);
+
+	for (int y = top; y < bottom; y++) {
+		for (int x = left; x < right; x++) {
+			SetMaterial(x, y, materialId);
+		}
+	}
+}
+
+void Simulation::FillCircle(int cx, int cy, int radius, int materialId) {
+	if (radius < 0) return;
+
+	int64_t r = radius;
+	int left = (int)std::max<int64_t>((int64_t)cx - r, 0);
+	int top = (int)std::max<int64_t>((int64_t)cy - r, 0);
+	int right = (int)std::min<int64_t>((int64_t)cx + r, m_width - 1);
+	int bottom = (int)std::min<int64_t>((int64_t)cy + r, m_height - 1);
+
+	for (int y = top; y <= bottom; y++) {
+		for (int x = left; x <= right; x++) {
+			int64_t dx = (int64_t)x - cx;
+			int64_t dy = (int64_t)y - cy;
+			if (dx * dx + dy * dy <= r * r) SetMaterial(x, y, materialId);
+		}
+	}
 }
 
 void Simulation::SwapCells(int x1, int y1, int x2, int y2) {
