@@ -1,18 +1,19 @@
 #include "ScriptEngine.h"
 #include "Bindings.h"
+#include "ui/Ui.h"
 #include "world/Physics.h"
 
-
-bool ScriptEngine::Init(const std::filesystem::path& gameDir, Simulation& sim, Physics& physics, bool physicsEnabled, Input& input, DebugOptions& debug) {
+bool ScriptEngine::Init(const std::filesystem::path& gameDir, const ScriptHost& host) {
 	m_lua.open_libraries(sol::lib::base, sol::lib::package, sol::lib::coroutine, sol::lib::string, sol::lib::math, sol::lib::table, sol::lib::utf8);
 	m_lua["package"]["path"] = (gameDir / "?.lua").string();
 
 	BindMaterials(m_lua);
-	BindWorld(m_lua, sim);
-	BindPhysics(m_lua, physics, sim, physicsEnabled);
-	BindInput(m_lua, input);
-	BindDebugDraw(m_lua, debug);
-	BindEngine(m_lua, m_quit);
+	BindWorld(m_lua, host.sim);
+	BindPhysics(m_lua, host.physics, host.sim, host.physicsEnabled, host.control);
+	BindInput(m_lua, host.input);
+	BindDebugDraw(m_lua, host.debug);
+	BindEngine(m_lua, host.control);
+	BindUi(m_lua, host.ui, host.painter, m_clickHandlers);
 
 	std::filesystem::path mainScript = gameDir / "main.lua";
 	if (!std::filesystem::exists(mainScript)) {
@@ -38,6 +39,19 @@ bool ScriptEngine::Init(const std::filesystem::path& gameDir, Simulation& sim, P
 void ScriptEngine::Update(float dt) {
 	if (!m_running || !m_onUpdate.valid()) return;
 	if (!Check(m_onUpdate(dt), "on_update")) m_running = false;
+}
+
+void ScriptEngine::DispatchClicks(Ui& ui) {
+	for (uint32_t id : ui.TakeClicks()) {
+		if (!m_running) return;
+		if (!ui.Find(id)) continue;
+
+		auto handler = m_clickHandlers.find(id);
+		if (handler == m_clickHandlers.end()) continue;
+
+		sol::protected_function callback = handler->second;
+		if (!Check(callback((int)id), "on_click")) m_running = false;
+	}
 }
 
 void ScriptEngine::DispatchCollisions(const Physics& physics) {

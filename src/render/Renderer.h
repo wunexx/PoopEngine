@@ -22,6 +22,7 @@ public:
 	int GetGridHeight() const { return m_gridHeight; }
 	SDL_FPoint WindowToGrid(float x, float y) const;
 	SDL_Window* GetWindow() const { return m_window; }
+	SDL_Renderer* GetSdlRenderer() const { return m_renderer; }
 
 private:
 	SDL_Window* m_window = nullptr;

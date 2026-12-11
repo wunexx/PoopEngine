@@ -15,16 +15,6 @@ MaterialState ParseState(const std::string& state) {
 	throw std::runtime_error("unknown material state '" + state + "' (powder, liquid, solid, gas)");
 }
 
-uint8_t ColorChannel(const sol::table& color, int index, int fallback) {
-	sol::object value = color[index];
-	if (value.get_type() == sol::type::lua_nil) return (uint8_t)fallback;
-	if (value.get_type() != sol::type::number) throw std::runtime_error("color channels must be numbers from 0 to 255");
-
-	double channel = value.as<double>();
-	if (channel != std::floor(channel) || channel < 0.0 || channel > 255.0) throw std::runtime_error("color channels must be whole numbers from 0 to 255");
-	return (uint8_t)channel;
-}
-
 float NonNegative(const sol::table& def, const char* key) {
 	sol::object value = def[key];
 	if (value.get_type() == sol::type::lua_nil) return 0.0f;
@@ -53,12 +43,19 @@ void BindMaterials(sol::state& lua) {
 
 		sol::object color = def["color"];
 		if (color.get_type() != sol::type::table) throw std::runtime_error("material '" + material.name + "' needs a color");
-		sol::table channels = color.as<sol::table>();
-		material.color = MakeColor(ColorChannel(channels, 1, 0), ColorChannel(channels, 2, 0), ColorChannel(channels, 3, 0), ColorChannel(channels, 4, 255));
+		Rgba rgba = ReadColor(color);
+		material.color = MakeColor(rgba.r, rgba.g, rgba.b, rgba.a);
 
 		material.density = NonNegative(def, "density");
 		material.drag = NonNegative(def, "drag");
 		material.viscosity = NonNegative(def, "viscosity");
+
+		sol::object fallSpeed = def["fall_speed"];
+		if (fallSpeed.get_type() != sol::type::lua_nil) {
+			material.fallSpeed = NonNegative(def, "fall_speed");
+			if (material.fallSpeed <= 0.0f) throw std::runtime_error("material '" + material.name + "' fall_speed must be above 0");
+			if (material.state == MaterialState::Solid) throw std::runtime_error("material '" + material.name + "' is solid and can not have a fall_speed");
+		}
 		material.friction = NonNegative(def, "friction");
 		if (material.state == MaterialState::Solid && material.density <= 0.0f) throw std::runtime_error("solid material '" + material.name + "' needs a density above 0");
 

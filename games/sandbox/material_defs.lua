@@ -6,3 +6,4 @@ materials.define{ name = "Wood", color = { 140, 95, 55 }, density = 700, state =
 materials.define{ name = "Lead", color = { 70, 74, 92 }, density = 11300, state = "solid", friction = 0.6 }
 materials.define{ name = "Oil", color = { 150, 105, 30, 220 }, density = 850, state = "liquid", drag = 0.5, viscosity = 5 }
 materials.define{ name = "Poop", color = { 100, 70, 30 }, density = 1200, state = "solid", friction = 0.6 }
+materials.define{ name = "Lava", color = { 255, 96, 24 }, density = 3100, state = "liquid", drag = 0.8, viscosity = 8, fall_speed = 12 }

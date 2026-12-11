@@ -25,6 +25,11 @@ Engine::Engine(const std::string& game) {
 		return;
 	}
 
+	if (!m_uiPainter.Init(m_renderer.GetSdlRenderer(), m_renderer.GetWindow(), gameDir, error)) {
+		Fail(error);
+		return;
+	}
+
 	m_tickRate = config.tickRate;
 	m_fixedDT = 1.0f / config.tickRate;
 	m_physicsEnabled = config.physics;
@@ -33,7 +38,8 @@ Engine::Engine(const std::string& game) {
 	m_simulation.Init(m_renderer.GetGridWidth(), m_renderer.GetGridHeight());
 	if (m_physicsEnabled) m_physics.Init(config.gravity, config.edgeFriction);
 
-	if (!m_scripts.Init(gameDir, m_simulation, m_physics, m_physicsEnabled, m_input, m_debug)) Fail(m_scripts.Error());
+	ScriptHost host = { m_simulation, m_physics, m_physicsEnabled, m_input, m_debug, m_ui, m_uiPainter, m_control };
+	if (!m_scripts.Init(gameDir, host)) Fail(m_scripts.Error());
 }
 
 void Engine::Fail(const std::string& message) {
@@ -74,15 +80,21 @@ void Engine::Run() {
 }
 
 void Engine::Update(float dt) {
+	UiSize screen = m_uiPainter.ScreenSize();
+	m_ui.Layout(m_uiPainter, screen.w, screen.h);
+	m_ui.Update(m_input);
+	m_scripts.DispatchClicks(m_ui);
 	m_scripts.Update(dt);
 	m_input.EndTick();
-	if (m_physicsEnabled) {
-		m_physics.Update(dt, m_simulation);
-		m_scripts.DispatchCollisions(m_physics);
+	if (!m_control.paused) {
+		if (m_physicsEnabled) {
+			m_physics.Update(dt, m_simulation);
+			m_scripts.DispatchCollisions(m_physics);
+		}
+		m_simulation.Update(dt);
 	}
-	m_simulation.Update(dt);
 	if (m_scripts.Failed()) Fail(m_scripts.Error());
-	else if (m_scripts.QuitRequested()) m_running = false;
+	else if (m_control.quit) m_running = false;
 }
 
 void Engine::Render() {
@@ -90,6 +102,8 @@ void Engine::Render() {
 	m_renderer.BeginFrame();
 
 	RenderDebug();
+	UiSize screen = m_uiPainter.ScreenSize();
+	m_ui.Draw(m_uiPainter, screen.w, screen.h);
 
 	m_renderer.EndFrame();
 }
@@ -112,11 +126,15 @@ void Engine::ProcessInput() {
 
 		if (event.type == SDL_EVENT_MOUSE_BUTTON_DOWN)
 			m_input.OnMouseDown(event.button.button);
+
+		if (event.type == SDL_EVENT_MOUSE_BUTTON_UP)
+			m_input.OnMouseUp(event.button.button);
 	}
 
 	float mouseX = 0.0f;
 	float mouseY = 0.0f;
 	SDL_GetMouseState(&mouseX, &mouseY);
+	m_input.SetScreenMousePosition(mouseX, mouseY);
 	SDL_FPoint mouse = m_renderer.WindowToGrid(mouseX, mouseY);
 	m_input.SetMousePosition(mouse.x, mouse.y);
 }

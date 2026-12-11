@@ -3,6 +3,7 @@
   "version": "0.1.0",
   "dependencies": [
     "sdl3",
+    "sdl3-ttf",
     "box2d",
     "lua",
     "sol2"

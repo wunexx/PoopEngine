@@ -28,6 +28,7 @@ struct Material {
 	float drag = 0.0f;
 	float viscosity = 0.0f;
 	float friction = 0.0f;
+	float fallSpeed = 0.0f;
 };
 
 inline bool IsFluid(const Material& material) {

@@ -1,9 +1,12 @@
 #pragma once 
 
 #include "DebugOptions.h"
+#include "EngineControl.h"
 #include "Input.h"
 #include "render/Renderer.h"
+#include "render/UiPainter.h"
 #include "script/ScriptEngine.h"
+#include "ui/Ui.h"
 #include "world/Physics.h"
 #include "world/Simulation.h"
 
@@ -24,10 +27,13 @@ private:
 	static constexpr float kUnthrottledFrameTime = 1.0f / 60.0f;
 
 	Renderer m_renderer;
+	UiPainter m_uiPainter;
+	Ui m_ui;
 	Simulation m_simulation;
 	Physics m_physics;
 	Input m_input;
 	DebugOptions m_debug;
+	EngineControl m_control;
 	ScriptEngine m_scripts;
 
 	bool m_running = true;

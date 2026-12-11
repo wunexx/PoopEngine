@@ -1,13 +1,22 @@
 require("material_defs")
+local hud = require("hud")
 
 local PUSH_ACCELERATION = 400
 local JUMP_SPEED = 250
 local PROJECTILE_SPEED = 300
+local RELOAD_TIME = 0.4
 
 local w = world.width()
 local h = world.height()
 
 local player
+local bodies = {}
+local reload = RELOAD_TIME
+
+local function track(id)
+	bodies[#bodies + 1] = id
+	return id
+end
 
 local function build_terrain()
 	world.fill_rect(0, h - 8, w, h, "stone")
@@ -32,6 +41,7 @@ local function build_terrain()
 		local y = rampTop + (rampBottom - rampTop) * (x - rampLeft) // (rampRight - rampLeft)
 		world.fill_rect(x, y, x + 1, h - 8, "stone")
 	end
+	world.fill_circle(rampLeft + 8, rampTop - 8, 6, "lava")
 
 	local waterTop = h * 4 // 5
 	world.fill_rect(rampRight, waterTop, w, h - 8, "water")
@@ -71,22 +81,22 @@ local function vase_pixels(material)
 end
 
 local function spawn_bodies()
-	physics.create_box(w * 0.16, h * 0.55, 10, 10, "wood")
-	physics.create_box(w * 0.16, h * 0.45, 10, 10, "wood", 0.1)
-	physics.create_box(w * 0.05, h * 0.6, 20, 8, "stone", 0.2)
-	physics.create_box(w * 0.28, h * 0.6, 26, 6, "wood", -0.2)
-	physics.create_box(w * 0.34, h * 0.45, 8, 8, "lead", 0.3)
+	track(physics.create_box(w * 0.16, h * 0.55, 10, 10, "wood"))
+	track(physics.create_box(w * 0.16, h * 0.45, 10, 10, "wood", 0.1))
+	track(physics.create_box(w * 0.05, h * 0.6, 20, 8, "stone", 0.2))
+	track(physics.create_box(w * 0.28, h * 0.6, 26, 6, "wood", -0.2))
+	track(physics.create_box(w * 0.34, h * 0.45, 8, 8, "lead", 0.3))
 
-	physics.create_box(w * 0.5, h * 0.08, 44, 5, "wood", 0.05)
+	track(physics.create_box(w * 0.5, h * 0.08, 44, 5, "wood", 0.05))
 
-	physics.create_box(w * 0.42, h * 0.25, 18, 8, "wood", 0.7)
-	physics.create_box(w * 0.46, h * 0.28, 12, 12, "stone", 0.7)
+	track(physics.create_box(w * 0.42, h * 0.25, 18, 8, "wood", 0.7))
+	track(physics.create_box(w * 0.46, h * 0.28, 12, 12, "stone", 0.7))
 
-	physics.create_box(w * 0.86, h * 0.7, 36, 5, "wood")
-	physics.create_box(w * 0.7, h * 0.45, 12, 12, "stone", 0.7)
+	track(physics.create_box(w * 0.86, h * 0.7, 36, 5, "wood"))
+	track(physics.create_box(w * 0.7, h * 0.45, 12, 12, "stone", 0.7))
 
-	physics.create_body(w * 0.11, h * 0.62, VASE_WIDTH, VASE_HEIGHT, vase_pixels("stone"), 0.3)
-	player = physics.create_body(w * 0.76, h * 0.55, VASE_WIDTH, VASE_HEIGHT, vase_pixels("poop"), 0.4, true)
+	track(physics.create_body(w * 0.11, h * 0.62, VASE_WIDTH, VASE_HEIGHT, vase_pixels("stone"), 0.3))
+	player = track(physics.create_body(w * 0.76, h * 0.55, VASE_WIDTH, VASE_HEIGHT, vase_pixels("poop"), 0.4, true))
 	physics.set_tag(player, "player")
 end
 
@@ -103,12 +113,37 @@ local function shoot()
 	physics.set_velocity(projectile, dx * PROJECTILE_SPEED, dy * PROJECTILE_SPEED)
 end
 
-function on_start()
+local function reset()
+	for _, id in ipairs(bodies) do
+		if physics.exists(id) then physics.destroy(id) end
+	end
+	for _, id in ipairs(physics.find_by_tag("projectile")) do
+		physics.destroy(id)
+	end
+	bodies = {}
+
+	world.fill_rect(0, 0, w, h, "air")
 	build_terrain()
 	spawn_bodies()
 end
 
+function on_start()
+	build_terrain()
+	spawn_bodies()
+	hud.create({ reset = reset })
+end
+
 function on_update(dt)
+	if input.pressed("escape") then
+		hud.toggle_menu()
+	end
+
+	if input.pressed("c") then
+		hud.toggle_colliders()
+	end
+
+	if engine.paused() then return end
+
 	local mass = physics.mass(player)
 
 	local ax, ay = 0, 0
@@ -123,13 +158,12 @@ function on_update(dt)
 		physics.apply_impulse(player, 0, -mass * JUMP_SPEED)
 	end
 
-	if input.mouse_pressed("left") or input.pressed("f") then
+	reload = math.min(reload + dt, RELOAD_TIME)
+	if reload >= RELOAD_TIME and (input.mouse_pressed("left") or input.pressed("f")) then
 		shoot()
+		reload = 0
 	end
-
-	if input.pressed("c") then
-		debug_draw.set_colliders(not debug_draw.colliders())
-	end
+	hud.set_reload(reload / RELOAD_TIME)
 end
 
 function on_collision_enter(body, other)

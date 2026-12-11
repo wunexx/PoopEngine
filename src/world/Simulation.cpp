@@ -103,6 +103,7 @@ bool Simulation::CanDisplace(int fromX, int fromY, int toX, int toY) const {
 
 	if (toState == MaterialState::Air) return true;
 	if (toState == MaterialState::Solid) return false;
+	if (toState == MaterialState::Powder && g_materials[from.material].state == MaterialState::Liquid) return false;
 
 	float fromDensity = g_materials[from.material].density;
 	float toDensity = g_materials[to.material].density;
@@ -151,8 +152,27 @@ bool Simulation::TryMoveSideways(int x, int y) {
 	return false;
 }
 
+void Simulation::AdvanceFlow(float dt) {
+	m_flowProgress.resize(g_materials.Size(), 0.0f);
+	m_flowReady.resize(g_materials.Size(), 1);
+
+	for (size_t id = 0; id < g_materials.Size(); id++) {
+		float speed = g_materials[id].fallSpeed;
+		if (speed <= 0.0f) {
+			m_flowReady[id] = 1;
+			continue;
+		}
+
+		m_flowProgress[id] += speed * dt;
+		m_flowReady[id] = m_flowProgress[id] >= 1.0f;
+		if (m_flowReady[id]) m_flowProgress[id] = std::min(m_flowProgress[id] - 1.0f, 1.0f);
+	}
+}
+
 void Simulation::UpdateCell(int x, int y) {
-	const Material& mat = g_materials[(size_t)GetMaterial(x, y)];
+	size_t id = (size_t)GetMaterial(x, y);
+	if (!m_flowReady[id]) return;
+	const Material& mat = g_materials[id];
 
 	switch (mat.state) {
 		case MaterialState::Powder:
@@ -178,8 +198,8 @@ void Simulation::UpdateCell(int x, int y) {
 }
 
 void Simulation::Update(float dt) {
-	(void)dt;
 	m_frame++;
+	AdvanceFlow(dt);
 
 	int xStart = m_sweepRightToLeft ? m_width - 1 : 0;
 	int xEnd = m_sweepRightToLeft ? -1 : m_width;

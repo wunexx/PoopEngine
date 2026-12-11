@@ -1,4 +1,5 @@
 #include "Bindings.h"
+#include "core/EngineControl.h"
 #include "world/Physics.h"
 #include "world/Simulation.h"
 
@@ -29,7 +30,7 @@ uint16_t RequireBody(uint16_t id) {
 
 }
 
-void BindPhysics(sol::state& lua, Physics& physics, Simulation& sim, bool enabled) {
+void BindPhysics(sol::state& lua, Physics& physics, Simulation& sim, bool enabled, const EngineControl& control) {
 	sol::table table = lua.create_named_table("physics");
 
 	table.set_function("create_box", [&physics, &sim](float x, float y, int width, int height, const sol::object& material, sol::optional<float> angle, sol::optional<bool> varyColor) {
@@ -71,9 +72,13 @@ void BindPhysics(sol::state& lua, Physics& physics, Simulation& sim, bool enable
 		return ids;
 	});
 
-	table.set_function("apply_force", [&physics](int id, float fx, float fy) { physics.ApplyForce(BodyId(id), fx, fy); });
+	table.set_function("apply_force", [&physics, &control](int id, float fx, float fy) {
+		if (!control.paused) physics.ApplyForce(BodyId(id), fx, fy);
+	});
 	table.set_function("apply_impulse", [&physics](int id, float ix, float iy) { physics.ApplyImpulse(BodyId(id), ix, iy); });
-	table.set_function("apply_torque", [&physics](int id, float torque) { physics.ApplyTorque(BodyId(id), torque); });
+	table.set_function("apply_torque", [&physics, &control](int id, float torque) {
+		if (!control.paused) physics.ApplyTorque(BodyId(id), torque);
+	});
 	table.set_function("set_velocity", [&physics](int id, float vx, float vy) { physics.SetVelocity(BodyId(id), vx, vy); });
 
 	table.set_function("position", [&physics](int id) {

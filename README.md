@@ -55,18 +55,45 @@ The defaults are the values above, with the game's folder name as the title. `sc
 
 A script can define `on_start()`, `on_update(dt)`, `on_collision_enter(body, other)` and `on_collision_exit(body, other)`. The collision callbacks run once per body when two bodies start or stop touching, `other` is `physics.TERRAIN` (0) for the static world. It can use these tables:
 
-- `materials`: `define{ name, state, color, density, drag, viscosity, friction }` returns the new id (solids need a density above 0, numbers are checked), `id(name)`
+- `materials`: `define{ name, state, color, density, drag, viscosity, friction, fall_speed }` returns the new id (solids need a density above 0, numbers are checked), `id(name)`
 - `world`: `width()`, `height()`, `get(x, y)`, `set(x, y, material)`, `fill_rect(x0, y0, x1, y1, material)`, `fill_circle(x, y, r, material)`
 - `physics`: `create_box(x, y, w, h, material, angle, vary_color)`, `create_body(x, y, w, h, pixels, angle, vary_color)` (`vary_color` defaults to false), `enabled()`, `destroy(id)`, `exists(id)`, `set_tag(id, tag)`, `tag(id)`, `find_by_tag(tag)`, `apply_force`, `apply_impulse`, `apply_torque`, `set_velocity`, `position`, `velocity`, `angle`, `mass`, `set_gravity(g)`, `gravity()`
 - `input`: `down(key)`, `pressed(key)`, `mouse_position()` (in world pixels), `mouse_down(button)`, `mouse_pressed(button)` (`"left"`, `"middle"`, `"right"`)
 - `debug_draw`: `set_colliders(enabled)`, `colliders()`
-- `engine`: `quit()` closes the game after the current tick
+- `engine`: `quit()` closes the game after the current tick, `set_paused(paused)`, `paused()`
+- `ui`: menus and labels, see below
 
-Only `Air` is built in, every other material is defined by the game. `state` is `powder`, `liquid`, `solid` or `gas`, `color` is `{ r, g, b, a }` with alpha optional. Materials are passed by name (`"sand"`) or id, positions and forces are in pixels. Other files in the game folder can be loaded with `require`.
+`engine.set_paused(true)` freezes the world: the cellular automata, physics and collision callbacks stop until `engine.set_paused(false)`. `on_update`, input and the interface keep running, so a pause menu works as usual. While paused `world` and `physics` can still be changed and new bodies appear right away, impulses and `set_velocity` take effect on resume, `apply_force` and `apply_torque` do nothing since no time passes.
+
+Only `Air` is built in, every other material is defined by the game. `state` is `powder`, `liquid`, `solid` or `gas`, heavier materials sink through lighter ones except that a liquid never moves into powder, so lava stays on top of sand while sand still sinks through water, `fall_speed` is the most pixels per second a powder, liquid or gas moves (falling, spreading, or rising for gas), so lava with `fall_speed = 12` oozes while water without one moves a cell every tick, `color` is `{ r, g, b, a }` with alpha optional. Materials are passed by name (`"sand"`) or id, positions and forces are in pixels. Other files in the game folder can be loaded with `require`.
+
+## Interface
+
+The `ui` table builds menus, labels and HUDs drawn over the world. Each create function takes a table of properties and returns an id. `ui.set(id, props)` changes any of them later, `ui.destroy(id)` removes an element with everything inside it, `ui.clear()` removes all, `ui.exists(id)`, `ui.rect(id)` returns the element's `x, y, w, h` on screen (nothing while it is hidden), `ui.mouse_over()` is true while the mouse is over a panel or button, `ui.screen_size()` returns the window size. `ui.set_style(type, props)` changes the starting properties of every element of that type created afterwards (`panel`, `text`, `button`, `progress_bar`, `image`), any property except `parent` and `on_click`.
+
+```lua
+local menu = ui.create_panel{ anchor = "center", w = 280, h = 160, border = 2, border_color = { 255, 228, 120 } }
+ui.create_text{ parent = menu, anchor = "top", y = 16, text = "PAUSED", size = 24 }
+ui.create_button{ parent = menu, anchor = "bottom", y = -16, w = 200, h = 32, text = "Quit", on_click = engine.quit }
+local hp = ui.create_progress_bar{ x = 8, y = 8, w = 120, h = 10, value = 1 }
+ui.create_image{ anchor = "top_right", x = -8, y = 8, image = "ui/icon.png", scale = 2 }
+ui.set(hp, { value = 0.5 })
+```
+
+- `create_panel{}`: a filled rectangle, needs `w` and `h`, `clip = true` hides the parts of its children outside it
+- `create_text{}`: `text`, `font`, `size`, `text_color`, `align`
+- `create_button{}`: the text properties plus `on_click`, `hover_color`, `press_color`, `enabled`, `padding`
+- `create_progress_bar{}`: `value` from 0 to 1, `back_color`, needs `w` and `h`
+- `create_image{}`: `image` (a `.png` or `.bmp` path in the game folder), `scale`, `color` tints it
+
+Every element has `x`, `y`, `w`, `h`, `anchor`, `parent`, `visible` and `color`, panels, buttons, progress bars and images also `border` and `border_color`. Positions are in window pixels. `anchor` (`top_left`, `top`, `top_right`, `left`, `center`, `right`, `bottom_left`, `bottom`, `bottom_right`) picks the point of the parent that `x`, `y` are measured from and the same point of the element, so `anchor = "center"` with no offset centers it. Without a `parent` the parent is the window. Text, buttons and images without `w` and `h` size themselves to their content.
+
+Text uses the built-in 8x8 pixel font unless `font` is a `.ttf` path in the game folder. `size` is the text height in pixels (default 16), the pixel font scales in whole steps of 8. `align` is `left`, `center` or `right` and also aligns the lines of multi-line text. `on_click` runs with the button id when the left mouse button is pressed and released on it, `on_click = false` removes it. Clicks on panels and buttons do not reach `input.mouse_pressed` and `input.mouse_down`, so clicking a menu does not shoot into the world. Text that does not fit its element is cut off at the edge. Unknown properties, wrong values and missing files raise an error and change nothing.
 
 ## Libraries
 
 - SDL3
+- SDL3_ttf
 - Box2d
 - Lua
 - Sol2

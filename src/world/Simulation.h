@@ -42,9 +42,12 @@ private:
 	bool m_sweepRightToLeft = false;
 	bool m_terrainDirty = true;
 	uint32_t m_rngState = 0x9E3779B9u;
+	std::vector<float> m_flowProgress;
+	std::vector<uint8_t> m_flowReady;
 
 	uint32_t NextRandom();
 	bool RandomBool() { return (NextRandom() & 1u) != 0; }
+	void AdvanceFlow(float dt);
 
 	void UpdateCell(int x, int y);
 

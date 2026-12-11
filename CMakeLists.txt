@@ -10,6 +10,7 @@ set(CMAKE_CXX_STANDARD_REQUIRED True)
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
 find_package(SDL3 CONFIG REQUIRED)
+find_package(SDL3_ttf CONFIG REQUIRED)
 find_package(box2d CONFIG REQUIRED)
 find_package(Lua REQUIRED)
 find_package(sol2 CONFIG REQUIRED)
@@ -19,7 +20,7 @@ list(REMOVE_ITEM CORE_SOURCES ${CMAKE_CURRENT_SOURCE_DIR}/src/main.cpp)
 
 add_library(PoopEngineCore STATIC ${CORE_SOURCES})
 target_include_directories(PoopEngineCore PUBLIC src ${LUA_INCLUDE_DIR})
-target_link_libraries(PoopEngineCore PUBLIC SDL3::SDL3 box2d::box2d sol2::sol2 ${LUA_LIBRARIES})
+target_link_libraries(PoopEngineCore PUBLIC SDL3::SDL3 SDL3_ttf::SDL3_ttf box2d::box2d sol2::sol2 ${LUA_LIBRARIES})
 target_compile_definitions(PoopEngineCore PUBLIC SOL_ALL_SAFETIES_ON=1 SOL_PRINT_ERRORS=0)
 
 add_executable(PoopEngine src/main.cpp)
